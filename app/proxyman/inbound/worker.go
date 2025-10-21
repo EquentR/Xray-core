@@ -63,6 +63,12 @@ func (w *tcpWorker) callback(conn stat.Connection) {
 	sid := session.NewID()
 	ctx = c.ContextWithID(ctx, sid)
 
+	// 动态识别网络类型：unix 使用 net.Network_UNIX，其余保持 TCP
+	network := net.Network_TCP
+	if w.stream != nil && w.stream.ProtocolName == "unix" {
+		network = net.Network_UNIX
+	}
+
 	outbounds := []*session.Outbound{{}}
 	if w.recvOrigDest {
 		var dest net.Destination
@@ -108,10 +114,19 @@ func (w *tcpWorker) callback(conn stat.Connection) {
 			WriteCounter: w.downlinkCounter,
 		}
 	}
+
+	// 为 Gateway 设置与真实监听一致的网络类型
+	var gateway net.Destination
+	if network == net.Network_UNIX {
+		gateway = net.UnixDestination(w.address)
+	} else {
+		gateway = net.TCPDestination(w.address, w.port)
+	}
+
 	ctx = session.ContextWithInbound(ctx, &session.Inbound{
 		Source:  net.DestinationFromAddr(conn.RemoteAddr()),
 		Local:   net.DestinationFromAddr(conn.LocalAddr()),
-		Gateway: net.TCPDestination(w.address, w.port),
+		Gateway: gateway,
 		Tag:     w.tag,
 		Conn:    conn,
 	})
@@ -126,7 +141,8 @@ func (w *tcpWorker) callback(conn stat.Connection) {
 	}
 	ctx = session.ContextWithContent(ctx, content)
 
-	if err := w.proxy.Process(ctx, net.Network_TCP, conn, w.dispatcher); err != nil {
+	// 将动态网络类型传入具体代理
+	if err := w.proxy.Process(ctx, network, conn, w.dispatcher); err != nil {
 		errors.LogInfoInner(ctx, err, "connection ends")
 	}
 	cancel()

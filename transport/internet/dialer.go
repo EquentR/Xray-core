@@ -64,6 +64,28 @@ func Dial(ctx context.Context, dest net.Destination, streamSettings *MemoryStrea
 		return dialer(ctx, dest, streamSettings)
 	}
 
+	// Add UNIX network dispatch branch
+	if dest.Network == net.Network_UNIX {
+		if streamSettings == nil {
+			s, err := ToMemoryStreamConfig(nil)
+			if err != nil {
+				return nil, errors.New("failed to create default unix stream settings").Base(err)
+			}
+			// Override protocol to use unix transport
+			s.ProtocolName = "unix"
+			streamSettings = s
+		} else if len(streamSettings.ProtocolName) == 0 {
+			streamSettings.ProtocolName = "unix"
+		}
+
+		protocol := streamSettings.ProtocolName
+		dialer := transportDialerCache[protocol]
+		if dialer == nil {
+			return nil, errors.New(protocol, " unix dialer not registered").AtError()
+		}
+		return dialer(ctx, dest, streamSettings)
+	}
+
 	if dest.Network == net.Network_UDP {
 		udpDialer := transportDialerCache["udp"]
 		if udpDialer == nil {

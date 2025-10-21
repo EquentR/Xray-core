@@ -32,16 +32,21 @@ func resolveSrcAddr(network net.Network, src net.Address) net.Addr {
 		return nil
 	}
 
-	if network == net.Network_TCP {
+	switch network {
+	case net.Network_TCP:
 		return &net.TCPAddr{
 			IP:   src.IP(),
 			Port: 0,
 		}
-	}
-
-	return &net.UDPAddr{
-		IP:   src.IP(),
-		Port: 0,
+	case net.Network_UDP:
+		return &net.UDPAddr{
+			IP:   src.IP(),
+			Port: 0,
+		}
+	case net.Network_UNIX:
+		return nil
+	default:
+		return nil
 	}
 }
 
